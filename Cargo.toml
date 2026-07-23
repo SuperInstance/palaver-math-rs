@@ -1,0 +1,14 @@
+[package]
+name = "palaver-math"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Pure-math library for palaver consensus, dialogue trees, and coalition detection — ported from the PyPI palaver-math package"
+categories = ["science", "algorithms"]
+keywords = ["palaver", "consensus", "math", "dialogue", "coalition"]
+repository = "https://github.com/SuperInstance/palaver-math-rs"
+readme = "README.md"
+
+[dependencies]
+
+[dev-dependencies]

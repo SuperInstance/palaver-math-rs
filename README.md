@@ -1,0 +1,191 @@
+# palaver-math
+
+> Dialogue and consensus mathematics — West African palaver tradition as iterative
+> convergence, coalition formation, and dialogue trees. Pure-Rust port of the
+> [PyPI `palaver-math`](https://pypi.org/project/palaver-math/) package.
+
+![Crates.io](https://img.shields.io/crates/v/palaver-math.svg)
+![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)
+
+## What This Does
+
+`palaver-math` models group decision-making as iterative consensus convergence,
+inspired by the West African *palaver* — a community dialogue under a baobab
+tree. It provides sessions where participants hold position vectors, vote on
+proposals, and gradually converge toward consensus. It detects convergence
+rates, predicts final consensus positions, finds coalitions (clusters of nearby
+positions), and builds dialogue trees.
+
+Use it for multi-agent consensus, deliberative democracy simulations,
+collaborative filtering, or any scenario where distributed actors need to agree.
+
+## The Cultural Root
+
+In many West African traditions, a *palaver* is a community gathering under a
+tree where disputes are resolved through dialogue until consensus is reached.
+There is no vote — discussion continues until everyone agrees. The
+mathematical insight: **consensus is an iterative convergence process** where
+each participant's position drifts toward the group center weighted by
+influence. This is identical to distributed averaging algorithms in computer
+science and opinion dynamics in statistical physics.
+
+## Install
+
+Add to your `Cargo.toml`:
+
+```toml
+[dependencies]
+palaver-math = "0.1"
+```
+
+Or fetch from the command line:
+
+```bash
+cargo add palaver-math
+```
+
+## Quick Start
+
+```rust
+use palaver_math::{
+    build_dialogue_tree, coalition_strength, compute_center, compute_consensus,
+    find_coalitions, find_consensus_path_nodes, StatementRecord,
+};
+use palaver_math::PalaverSession;
+
+// Start a consensus session
+let mut session = PalaverSession::with_params(0.5, 100);
+
+// Add participants with positions (e.g., 2D policy space)
+session.add_participant(&[1.0, 0.0], Some("conservative"), 1.0).unwrap();
+session.add_participant(&[0.0, 1.0], Some("progressive"), 1.0).unwrap();
+session.add_participant(&[0.5, 0.5], Some("moderate"),    1.0).unwrap();
+
+// Add a proposal and accept it
+let prop = session.add_proposal(&[0.4, 0.4], None);
+session.vote(0, prop).unwrap();
+
+// Run the full consensus loop
+let result = session.compute_consensus();
+println!("Center: {:?}", result.position);
+println!("Confidence: {}", result.confidence);
+println!("Rounds: {}", result.rounds);
+
+// Find coalitions
+let coalitions = find_coalitions(
+    &[
+        &[1.0_f64, 0.0][..],
+        &[1.05, 0.0][..],
+        &[0.0, 1.0][..],
+    ],
+    0.5,
+);
+for c in &coalitions {
+    println!("Coalition of {} participants, strength: {:.2}",
+             c.len(), coalition_strength(c));
+}
+
+// Dialogue tree
+let stmts = vec![
+    StatementRecord { statement: "We should build the road".into(),  speaker: Some("A".into()), parent: None },
+    StatementRecord { statement: "But what about the river?".into(),  speaker: Some("B".into()), parent: Some(0) },
+    StatementRecord { statement: "We can build a bridge".into(),      speaker: Some("C".into()), parent: Some(1) },
+];
+let tree = build_dialogue_tree(&stmts).unwrap();
+let path = find_consensus_path_nodes(&tree);
+for node in &path {
+    println!("→ {} (by {:?})", node.statement, node.speaker);
+}
+
+// Geometric consensus primitives
+let center = compute_center(&[
+    &[0.0_f64, 0.0][..],
+    &[2.0, 2.0][..],
+]).unwrap();
+println!("Geometric center: {:?}", center); // [1.0, 1.0]
+```
+
+## API Reference
+
+### Consensus primitives (`consensus` module)
+
+| Function | Description |
+|----------|-------------|
+| `compute_center(participants)`                       | Geometric centroid of participant positions. |
+| `consensus_distance(participants)`                  | Mean Euclidean distance to the center. `0.0` = perfect agreement. |
+| `influence_weighted_center(participants, weights)`  | Weighted centroid (uniform weights when `None`). |
+
+All return `Result<_, PalaverError>`.
+
+### Session (`session` module)
+
+| Item | Description |
+|------|-------------|
+| `PalaverSession::new()` / `with_params(threshold, max_rounds)` | Construct a session. |
+| `add_participant(position, name, influence)` | Register a participant; returns index. |
+| `add_proposal(position, proposer)`          | Add a proposal; returns index. |
+| `vote(participant_idx, proposal_idx)`       | Accept a proposal — participant's position shifts toward it. |
+| `compute_consensus()`                       | Run the iterative loop; returns `ConsensusResult { position, confidence, rounds }`. |
+| `participants_snapshot()` / `history()` / `round()` / `threshold()` | Inspectors. |
+
+### Coalitions (`coalition` module)
+
+| Function | Description |
+|----------|-------------|
+| `find_coalitions(participants, threshold)`  | Greedy single-linkage clustering — returns `Vec<Vec<usize>>`. |
+| `coalition_strength(participants)`         | Cohesion score in `[0, 1]` via `1 / (1 + avg_distance)`. |
+| `merge_adjacent(coalitions, threshold)`     | Union coalitions whose members are within `threshold` index-distance. |
+
+### Convergence (`convergence` module)
+
+| Function | Description |
+|----------|-------------|
+| `convergence_rate(history)`                  | Mean step-to-step change in `consensus_distance`. Negative ⇒ converging. |
+| `predict_consensus(session, max_rounds)`     | Run the convergence loop on a copy and return the predicted center. |
+| `is_converging(history)`                     | `true` when the final distance is ≤ the first. |
+
+### Dialogue (`dialogue` module)
+
+| Item | Description |
+|------|-------------|
+| `DialogueNode { statement, speaker, responses }` | Single statement in a tree. |
+| `StatementRecord { statement, speaker, parent }` | Input record for `build_dialogue_tree`. |
+| `build_dialogue_tree(records)`                | Construct a tree from a flat list. Exactly one root required. |
+| `find_consensus_path(tree)` / `find_consensus_path_nodes(tree)` | BFS shortest root-to-leaf path. |
+
+### Errors
+
+A crate-local `PalaverError` enum (`Validation`, `Index`) is used as the
+return type of fallible APIs. It implements `Display`, `Error`, `Clone`,
+`PartialEq`, and `Debug`.
+
+## The Math
+
+**Consensus distance:**
+`D = (1/n) Σᵢ ||pᵢ − c||` where `c = (1/n) Σᵢ pᵢ`.
+
+**Weighted center:**
+`c = (Σᵢ wᵢ pᵢ) / (Σᵢ wᵢ)`.
+
+**Position update on vote:**
+`pᵢ(t+1) = pᵢ(t) + αᵢ · (q − pᵢ(t))` where `αᵢ = 1 / (1 + influenceᵢ)`
+and `q` is the accepted proposal.
+
+**Coalition strength:**
+`s = 1 − (mean Euclidean distance of participants from center)`,
+re-expressed as `s = 1 / (1 + avg_dist)`.
+
+**Convergence rate:**
+`r = (1/T) Σₜ (D(t+1) − D(t))`. Negative `r` ⇒ the group is converging.
+
+## Relationship to PyPI `palaver-math`
+
+This crate is a 1:1 semantic port of the `palaver-math` Python package. Every
+public function/struct/method mirrors the Python API, with `Result`-returning
+variants added for fallible operations. The Python source lives at
+<https://github.com/SuperInstance/palaver-math-pypi>; this Rust port lives at
+<https://github.com/SuperInstance/palaver-math-rs>.
+
+## License
+
+Dual-licensed under MIT or Apache-2.0, at your option.
