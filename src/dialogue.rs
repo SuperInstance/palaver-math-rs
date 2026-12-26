@@ -5,9 +5,10 @@
 //! flat list of annotated statements, and [`find_consensus_path_nodes`] finds
 //! the shortest root-to-leaf path using BFS.
 
-use std::collections::VecDeque;
-
 use crate::PalaverError;
+
+/// Deepest reply chain [`build_dialogue_tree`] accepts.
+pub const MAX_DEPTH: usize = 1000;
 
 /// A single node in a dialogue tree.
 #[derive(Debug, Clone, PartialEq)]
@@ -42,16 +43,14 @@ impl DialogueNode {
     }
 
     /// Return the depth of the subtree rooted here (leaf = 0).
+    ///
+    /// This walks the tree recursively, as do cloning and dropping it. Trees
+    /// from [`build_dialogue_tree`] are limited to [`MAX_DEPTH`].
     pub fn depth(&self) -> usize {
         if self.responses.is_empty() {
             return 0;
         }
-        1 + self
-            .responses
-            .iter()
-            .map(|r| r.depth())
-            .max()
-            .unwrap_or(0)
+        1 + self.responses.iter().map(|r| r.depth()).max().unwrap_or(0)
     }
 }
 
@@ -75,66 +74,62 @@ pub struct StatementRecord {
 ///
 /// - [`PalaverError::Validation`] if no root is found, multiple roots are
 ///   found, the input is empty, or a parent index is out of range.
-pub fn build_dialogue_tree(
-    statements: &[StatementRecord],
-) -> Result<DialogueNode, PalaverError> {
+pub fn build_dialogue_tree(statements: &[StatementRecord]) -> Result<DialogueNode, PalaverError> {
     if statements.is_empty() {
         return Err(PalaverError::Validation(
             "At least one statement is required".into(),
         ));
     }
 
-    // Mirror the Python implementation: every statement is stored in `nodes`,
-    // non-root statements are additionally attached as children of their
-    // parent.  Each statement appears exactly once in the tree, attached at
-    // its parent; the *canonical* copy of every node lives at its index in
-    // `nodes`.  When we later return the root we extract `nodes[root_idx]`,
-    // which already has all its descendants attached.
-    let mut nodes: Vec<DialogueNode> = Vec::with_capacity(statements.len());
-    let mut root_idx: Option<usize> = None;
-
+    // A parent always comes before its replies, so each record's depth is
+    // known when it is read.
+    let mut parents: Vec<Option<usize>> = Vec::with_capacity(statements.len());
+    let mut depths: Vec<usize> = Vec::with_capacity(statements.len());
     for (i, rec) in statements.iter().enumerate() {
-        let node = DialogueNode::new(rec.statement.clone(), rec.speaker.clone());
-        nodes.push(node);
-
-        let parent_idx_opt = match rec.parent {
-            None => None,
-            Some(p) if p < 0 => None,
-            Some(p) if p >= 0 => {
-                let pi = p as usize;
-                if pi >= i {
-                    // Parent must already be in the list.
+        let parent = match rec.parent {
+            Some(p) if p >= 0 => match usize::try_from(p) {
+                Ok(pi) if pi < i => Some(pi),
+                _ => {
                     return Err(PalaverError::Validation(format!(
-                        "Invalid parent index {} for statement at index {}",
-                        pi, i
-                    )));
+                        "Invalid parent index {p} for statement at index {i}"
+                    )))
                 }
-                Some(pi)
-            }
+            },
             _ => None,
         };
-
-        match parent_idx_opt {
-            None => {
-                if root_idx.is_some() {
-                    return Err(PalaverError::Validation(
-                        "Multiple root statements found".into(),
-                    ));
-                }
-                root_idx = Some(i);
-            }
-            Some(pi) => {
-                // Avoid simultaneous mutable + immutable borrows of `nodes`.
-                let child = nodes[i].clone();
-                nodes[pi].responses.push(child);
-            }
+        if parent.is_none() && i > 0 {
+            return Err(PalaverError::Validation(
+                "Multiple root statements found".into(),
+            ));
         }
+        let depth = parent.map_or(0, |pi| depths[pi] + 1);
+        if depth > MAX_DEPTH {
+            return Err(PalaverError::Validation(format!(
+                "Reply chain is deeper than {MAX_DEPTH}"
+            )));
+        }
+        parents.push(parent);
+        depths.push(depth);
     }
 
-    match root_idx {
-        Some(idx) => Ok(nodes.into_iter().nth(idx).expect("root exists")),
-        None => Err(PalaverError::Validation("No root statement found".into())),
+    // Attach from the last record back, so a node has all of its replies
+    // before it is moved into its parent.
+    let mut nodes: Vec<DialogueNode> = statements
+        .iter()
+        .map(|r| DialogueNode::new(r.statement.clone(), r.speaker.clone()))
+        .collect();
+    while nodes.len() > 1 {
+        let (Some(mut node), Some(Some(parent))) = (nodes.pop(), parents.pop()) else {
+            break;
+        };
+        node.responses.reverse();
+        nodes[parent].responses.push(node);
     }
+    let Some(mut root) = nodes.pop() else {
+        return Err(PalaverError::Validation("No root statement found".into()));
+    };
+    root.responses.reverse();
+    Ok(root)
 }
 
 /// Find the shortest root-to-leaf path via BFS, returning owned node copies.
@@ -143,27 +138,26 @@ pub fn build_dialogue_tree(
 /// terminal statement that everyone can accept.  The *shortest* such path
 /// represents the most efficient route to agreement.
 pub fn find_consensus_path_nodes(tree: &DialogueNode) -> Vec<DialogueNode> {
-    if tree.is_leaf() {
-        return vec![tree.clone()];
-    }
-
-    let mut queue: VecDeque<Vec<DialogueNode>> = VecDeque::new();
-    queue.push_back(vec![tree.clone()]);
-
-    while let Some(path) = queue.pop_front() {
-        let node = path.last().expect("non-empty");
+    // Each entry is a node and the queue index of its parent.
+    let mut queue: Vec<(&DialogueNode, usize)> = vec![(tree, 0)];
+    let mut head = 0;
+    while let Some(&(node, _)) = queue.get(head) {
         if node.is_leaf() {
-            return path;
+            break;
         }
-        for child in &node.responses {
-            let mut next = path.clone();
-            next.push(child.clone());
-            queue.push_back(next);
-        }
+        queue.extend(node.responses.iter().map(|child| (child, head)));
+        head += 1;
     }
-
-    // Fallback (unreachable for a well-formed tree).
-    vec![tree.clone()]
+    let mut path = Vec::new();
+    while let Some(&(node, parent)) = queue.get(head) {
+        path.push(node.clone());
+        if head == 0 {
+            break;
+        }
+        head = parent;
+    }
+    path.reverse();
+    path
 }
 
 /// Convenience wrapper: same as [`find_consensus_path_nodes`] but exposes a

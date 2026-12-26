@@ -1,11 +1,11 @@
 # palaver-math
 
 > Dialogue and consensus mathematics — West African palaver tradition as iterative
-> convergence, coalition formation, and dialogue trees. Pure-Rust port of the
+> convergence, coalition formation, and dialogue trees. Began as a pure-Rust port of the
 > [PyPI `palaver-math`](https://pypi.org/project/palaver-math/) package.
 
 ![Crates.io](https://img.shields.io/crates/v/palaver-math.svg)
-![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)
+![License](https://img.shields.io/badge/license-MIT-blue.svg)
 
 ## What This Does
 
@@ -35,7 +35,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-palaver-math = "0.1"
+palaver-math = "0.2"
 ```
 
 Or fetch from the command line:
@@ -48,7 +48,7 @@ cargo add palaver-math
 
 ```rust
 use palaver_math::{
-    build_dialogue_tree, coalition_strength, compute_center, compute_consensus,
+    build_dialogue_tree, coalition_strength, compute_center,
     find_coalitions, find_consensus_path_nodes, StatementRecord,
 };
 use palaver_math::PalaverSession;
@@ -62,14 +62,17 @@ session.add_participant(&[0.0, 1.0], Some("progressive"), 1.0).unwrap();
 session.add_participant(&[0.5, 0.5], Some("moderate"),    1.0).unwrap();
 
 // Add a proposal and accept it
-let prop = session.add_proposal(&[0.4, 0.4], None);
+let prop = session.add_proposal(&[0.4, 0.4], None).unwrap();
 session.vote(0, prop).unwrap();
 
 // Run the full consensus loop
 let result = session.compute_consensus();
 println!("Center: {:?}", result.position);
 println!("Confidence: {}", result.confidence);
-println!("Rounds: {}", result.rounds);
+println!("Rounds: {} (converged: {})", result.rounds, result.converged);
+
+let spread = coalition_strength(&[[0.0, 0.0], [1.0, 0.0]]).unwrap();
+println!("Strength: {spread:.2}");
 
 // Find coalitions
 let coalitions = find_coalitions(
@@ -79,10 +82,10 @@ let coalitions = find_coalitions(
         &[0.0, 1.0][..],
     ],
     0.5,
-);
+)
+.unwrap();
 for c in &coalitions {
-    println!("Coalition of {} participants, strength: {:.2}",
-             c.len(), coalition_strength(c));
+    println!("Coalition of participants {c:?}");
 }
 
 // Dialogue tree
@@ -115,7 +118,7 @@ println!("Geometric center: {:?}", center); // [1.0, 1.0]
 | `consensus_distance(participants)`                  | Mean Euclidean distance to the center. `0.0` = perfect agreement. |
 | `influence_weighted_center(participants, weights)`  | Weighted centroid (uniform weights when `None`). |
 
-All return `Result<_, PalaverError>`.
+All return `Result<_, PalaverError>` and reject non-finite input.
 
 ### Session (`session` module)
 
@@ -125,14 +128,14 @@ All return `Result<_, PalaverError>`.
 | `add_participant(position, name, influence)` | Register a participant; returns index. |
 | `add_proposal(position, proposer)`          | Add a proposal; returns index. |
 | `vote(participant_idx, proposal_idx)`       | Accept a proposal — participant's position shifts toward it. |
-| `compute_consensus()`                       | Run the iterative loop; returns `ConsensusResult { position, confidence, rounds }`. |
+| `compute_consensus()`                       | Run the iterative loop; returns `ConsensusResult { position, confidence, rounds, converged }`. `position` is the influence-weighted centre. |
 | `participants_snapshot()` / `history()` / `round()` / `threshold()` | Inspectors. |
 
 ### Coalitions (`coalition` module)
 
 | Function | Description |
 |----------|-------------|
-| `find_coalitions(participants, threshold)`  | Greedy single-linkage clustering — returns `Vec<Vec<usize>>`. |
+| `find_coalitions(participants, threshold)`  | Greedy clustering where every pair is within `threshold`. |
 | `coalition_strength(participants)`         | Cohesion score in `[0, 1]` via `1 / (1 + avg_distance)`. |
 | `merge_adjacent(coalitions, threshold)`     | Union coalitions whose members are within `threshold` index-distance. |
 
@@ -140,9 +143,9 @@ All return `Result<_, PalaverError>`.
 
 | Function | Description |
 |----------|-------------|
-| `convergence_rate(history)`                  | Mean step-to-step change in `consensus_distance`. Negative ⇒ converging. |
+| `convergence_rate(history)`                  | Mean step-to-step change in `consensus_distance`. Negative ⇒ converging. `None` if not known. |
 | `predict_consensus(session, max_rounds)`     | Run the convergence loop on a copy and return the predicted center. |
-| `is_converging(history)`                     | `true` when the final distance is ≤ the first. |
+| `is_converging(history)`                     | `Some(true)` when the final distance is ≤ the first. |
 
 ### Dialogue (`dialogue` module)
 
@@ -150,7 +153,7 @@ All return `Result<_, PalaverError>`.
 |------|-------------|
 | `DialogueNode { statement, speaker, responses }` | Single statement in a tree. |
 | `StatementRecord { statement, speaker, parent }` | Input record for `build_dialogue_tree`. |
-| `build_dialogue_tree(records)`                | Construct a tree from a flat list. Exactly one root required. |
+| `build_dialogue_tree(records)`                | Construct a tree from a flat list. Exactly one root, first; chains up to 1000 deep. |
 | `find_consensus_path(tree)` / `find_consensus_path_nodes(tree)` | BFS shortest root-to-leaf path. |
 
 ### Errors
@@ -172,20 +175,18 @@ return type of fallible APIs. It implements `Display`, `Error`, `Clone`,
 and `q` is the accepted proposal.
 
 **Coalition strength:**
-`s = 1 − (mean Euclidean distance of participants from center)`,
-re-expressed as `s = 1 / (1 + avg_dist)`.
+`s = 1 / (1 + D)`, with `D` the consensus distance of the group.
 
 **Convergence rate:**
 `r = (1/T) Σₜ (D(t+1) − D(t))`. Negative `r` ⇒ the group is converging.
 
 ## Relationship to PyPI `palaver-math`
 
-This crate is a 1:1 semantic port of the `palaver-math` Python package. Every
-public function/struct/method mirrors the Python API, with `Result`-returning
-variants added for fallible operations. The Python source lives at
-<https://github.com/SuperInstance/palaver-math-pypi>; this Rust port lives at
-<https://github.com/SuperInstance/palaver-math-rs>.
+This crate began as a port of the `palaver-math` Python package. From 0.2.0 it
+differs: results are influence-weighted, bad input is an error and some
+signatures changed. The Python source lives at
+<https://github.com/SuperInstance/palaver-math-pypi>.
 
 ## License
 
-Dual-licensed under MIT or Apache-2.0, at your option.
+MIT.

@@ -4,102 +4,100 @@
 //! given distance *threshold* of every other member (i.e. the group diameter
 //! is below the threshold).
 
+use crate::PalaverError;
+
+/// Rejects ragged or non-finite input.
+fn check<P: AsRef<[f64]>>(participants: &[P]) -> Result<(), PalaverError> {
+    let dim = participants.first().map_or(0, |p| p.as_ref().len());
+    if participants
+        .iter()
+        .any(|p| p.as_ref().len() != dim || p.as_ref().iter().any(|x| !x.is_finite()))
+    {
+        return Err(PalaverError::Validation(
+            "Participants must be finite and of one dimension".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// Euclidean distance between two equal-length coordinate slices.
 fn euclidean(a: &[f64], b: &[f64]) -> f64 {
     a.iter()
         .zip(b.iter())
-        .map(|(x, y)| {
-            let d = x - y;
-            d * d
-        })
-        .sum::<f64>()
-        .sqrt()
+        .fold(0.0_f64, |acc, (x, y)| acc.hypot(x - y))
 }
 
 /// Return coalitions — groups where every pair is within `threshold`.
 ///
-/// Uses a greedy single-linkage approach: for each unassigned participant,
+/// Fails on ragged or non-finite positions or a NaN threshold.
+///
+/// Uses a greedy complete-linkage approach: for each unassigned participant,
 /// start a new coalition and greedily absorb others that are within
 /// `threshold` of **all** current members.
-pub fn find_coalitions<P>(participants: &[P], threshold: f64) -> Vec<Vec<usize>>
+pub fn find_coalitions<P>(
+    participants: &[P],
+    threshold: f64,
+) -> Result<Vec<Vec<usize>>, PalaverError>
 where
     P: AsRef<[f64]>,
 {
-    if participants.is_empty() {
-        return Vec::new();
+    check(participants)?;
+    if threshold.is_nan() {
+        return Err(PalaverError::Validation("Threshold is NaN".into()));
     }
-
     let n = participants.len();
-    let pts: Vec<Vec<f64>> = participants.iter().map(|p| p.as_ref().to_vec()).collect();
     let mut assigned = vec![false; n];
     let mut coalitions: Vec<Vec<usize>> = Vec::new();
-
-    // Pre-compute distance matrix.
-    let mut dist = vec![vec![0.0_f64; n]; n];
-    for i in 0..n {
-        for j in 0..n {
-            dist[i][j] = euclidean(&pts[i], &pts[j]);
-        }
-    }
-
     for seed in 0..n {
         if assigned[seed] {
             continue;
         }
         let mut coalition = vec![seed];
         assigned[seed] = true;
-        for candidate in 0..n {
-            if assigned[candidate] {
-                continue;
-            }
-            let within = coalition
-                .iter()
-                .all(|&member| dist[candidate][member] <= threshold);
-            if within {
+        for candidate in seed + 1..n {
+            let near = |&member: &usize| {
+                euclidean(
+                    participants[candidate].as_ref(),
+                    participants[member].as_ref(),
+                ) <= threshold
+            };
+            if !assigned[candidate] && coalition.iter().all(near) {
                 coalition.push(candidate);
                 assigned[candidate] = true;
             }
         }
         coalitions.push(coalition);
     }
-
-    coalitions
+    Ok(coalitions)
 }
 
 /// Return a scalar in `[0, 1]` indicating overall group cohesion.
 ///
 /// `1.0` means all participants share the same position; lower values
 /// indicate more spread.
-pub fn coalition_strength<P>(participants: &[P]) -> f64
+pub fn coalition_strength<P>(participants: &[P]) -> Result<f64, PalaverError>
 where
     P: AsRef<[f64]>,
 {
-    if participants.len() < 2 {
-        return 1.0;
+    check(participants)?;
+    if participants.is_empty() {
+        return Err(PalaverError::Validation(
+            "At least one participant is required".into(),
+        ));
     }
-
-    let pts: Vec<Vec<f64>> = participants.iter().map(|p| p.as_ref().to_vec()).collect();
-    let n = pts.len();
-    let dim = pts[0].len();
-    if dim == 0 {
-        return 1.0;
-    }
-
-    let mut center = vec![0.0_f64; dim];
-    for p in &pts {
-        for d in 0..dim {
-            center[d] += p[d];
+    let n = participants.len() as f64;
+    let mut center = vec![0.0_f64; participants[0].as_ref().len()];
+    for p in participants {
+        for (c, x) in center.iter_mut().zip(p.as_ref()) {
+            *c += x / n;
         }
     }
-    for v in &mut center {
-        *v /= n as f64;
-    }
-
-    let avg_dist: f64 = pts.iter().map(|p| euclidean(p, &center)).sum::<f64>() / n as f64;
-    if avg_dist == 0.0 {
-        return 1.0;
-    }
-    1.0 / (1.0 + avg_dist)
+    let avg_dist: f64 = participants
+        .iter()
+        .map(|p| euclidean(p.as_ref(), &center))
+        .sum::<f64>()
+        / n;
+    Ok(1.0 / (1.0 + avg_dist))
 }
 
 /// Merge coalitions whose members are within `threshold` index distance of
@@ -135,7 +133,7 @@ pub fn merge_adjacent(coalitions: &[Vec<i64>], threshold: f64) -> Vec<Vec<i64>> 
                 }
                 let close = group
                     .iter()
-                    .any(|a| merged[j].iter().any(|b| (a - b).abs() as f64 <= threshold));
+                    .any(|a| merged[j].iter().any(|b| a.abs_diff(*b) as f64 <= threshold));
                 if close {
                     group.extend(merged[j].iter().copied());
                     used[j] = true;
@@ -148,5 +146,8 @@ pub fn merge_adjacent(coalitions: &[Vec<i64>], threshold: f64) -> Vec<Vec<i64>> 
         merged = new_merged;
     }
 
-    merged.into_iter().map(|s| s.into_iter().collect()).collect()
+    merged
+        .into_iter()
+        .map(|s| s.into_iter().collect())
+        .collect()
 }

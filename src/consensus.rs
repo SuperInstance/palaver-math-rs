@@ -17,14 +17,16 @@ where
             "At least one participant is required".into(),
         ));
     }
-    let pts: Vec<Vec<f64>> = participants
-        .iter()
-        .map(|p| p.as_ref().to_vec())
-        .collect();
+    let pts: Vec<Vec<f64>> = participants.iter().map(|p| p.as_ref().to_vec()).collect();
     let dim = pts[0].len();
     if dim == 0 {
         return Err(PalaverError::Validation(
             "Participants must have at least one dimension".into(),
+        ));
+    }
+    if pts.iter().flatten().any(|x| !x.is_finite()) {
+        return Err(PalaverError::Validation(
+            "Coordinates must be finite numbers".into(),
         ));
     }
     for (i, p) in pts.iter().enumerate() {
@@ -64,7 +66,7 @@ where
     for v in &mut out {
         *v /= n;
     }
-    Ok(out)
+    finite(out)
 }
 
 /// Return the average Euclidean distance from each participant to the center.
@@ -97,7 +99,7 @@ where
             s.sqrt()
         })
         .sum();
-    Ok(total / n as f64)
+    Ok(finite(vec![total / n as f64])?[0])
 }
 
 /// Return a weighted centroid where each participant may carry influence.
@@ -126,9 +128,9 @@ where
         }
         None => vec![1.0; n],
     };
-    if ws.iter().all(|&x| x <= 0.0) {
+    if ws.iter().any(|&x| !x.is_finite() || x < 0.0) || ws.iter().all(|&x| x == 0.0) {
         return Err(PalaverError::Validation(
-            "At least one weight must be positive".into(),
+            "Weights must be finite, not negative, and not all zero".into(),
         ));
     }
     let total_w: f64 = ws.iter().sum();
@@ -141,7 +143,17 @@ where
     for v in &mut out {
         *v /= total_w;
     }
-    Ok(out)
+    finite(out)
+}
+
+fn finite(out: Vec<f64>) -> Result<Vec<f64>, PalaverError> {
+    if out.iter().all(|x| x.is_finite()) {
+        Ok(out)
+    } else {
+        Err(PalaverError::Validation(
+            "Values are too large to average".into(),
+        ))
+    }
 }
 
 /// Crate-local error type returned by fallible math APIs.
@@ -163,5 +175,3 @@ impl std::fmt::Display for PalaverError {
 }
 
 impl std::error::Error for PalaverError {}
-
-
