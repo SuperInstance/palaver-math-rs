@@ -44,13 +44,18 @@ impl DialogueNode {
 
     /// Return the depth of the subtree rooted here (leaf = 0).
     ///
-    /// This walks the tree recursively, as do cloning and dropping it. Trees
-    /// from [`build_dialogue_tree`] are limited to [`MAX_DEPTH`].
+    /// Iterative. Cloning and dropping a tree still recurse, so
+    /// [`build_dialogue_tree`] limits trees to [`MAX_DEPTH`].
     pub fn depth(&self) -> usize {
-        if self.responses.is_empty() {
-            return 0;
+        let mut max_depth = 0usize;
+        let mut stack: Vec<(&DialogueNode, usize)> = vec![(self, 0)];
+        while let Some((node, d)) = stack.pop() {
+            max_depth = max_depth.max(d);
+            for child in &node.responses {
+                stack.push((child, d + 1));
+            }
         }
-        1 + self.responses.iter().map(|r| r.depth()).max().unwrap_or(0)
+        max_depth
     }
 }
 
@@ -164,4 +169,72 @@ pub fn find_consensus_path_nodes(tree: &DialogueNode) -> Vec<DialogueNode> {
 /// Result-typed signature consistent with the rest of the crate.
 pub fn find_consensus_path(tree: &DialogueNode) -> Result<Vec<DialogueNode>, PalaverError> {
     Ok(find_consensus_path_nodes(tree))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rec(statement: &str, parent: Option<i64>) -> StatementRecord {
+        StatementRecord {
+            statement: statement.into(),
+            speaker: None,
+            parent,
+        }
+    }
+
+    #[test]
+    fn deep_chain_keeps_every_level() {
+        // Regression: pre-0.1.1 construction dropped grandchildren, so a
+        // 4-statement chain came back with depth 1 and a 2-node path.
+        let stmts = vec![
+            rec("root", None),
+            rec("a", Some(0)),
+            rec("b", Some(1)),
+            rec("c", Some(2)),
+        ];
+        let tree = build_dialogue_tree(&stmts).unwrap();
+        assert_eq!(tree.depth(), 3);
+        let path = find_consensus_path_nodes(&tree);
+        let names: Vec<&str> = path.iter().map(|n| n.statement.as_str()).collect();
+        assert_eq!(names, vec!["root", "a", "b", "c"]);
+    }
+
+    #[test]
+    fn nested_branches_and_sibling_order_preserved() {
+        let stmts = vec![
+            rec("root", None),
+            rec("a", Some(0)),
+            rec("a1", Some(1)),
+            rec("a2", Some(1)),
+            rec("b", Some(0)),
+            rec("b1", Some(4)),
+        ];
+        let tree = build_dialogue_tree(&stmts).unwrap();
+        assert_eq!(tree.depth(), 2);
+        let child_names: Vec<&str> = tree
+            .responses
+            .iter()
+            .map(|n| n.statement.as_str())
+            .collect();
+        assert_eq!(child_names, vec!["a", "b"]);
+        let a_names: Vec<&str> = tree.responses[0]
+            .responses
+            .iter()
+            .map(|n| n.statement.as_str())
+            .collect();
+        assert_eq!(a_names, vec!["a1", "a2"]);
+        assert_eq!(tree.responses[1].responses[0].statement, "b1");
+        // Shortest root-to-leaf path is depth 2 either way; BFS order
+        // reaches a1 first.
+        let path = find_consensus_path_nodes(&tree);
+        let names: Vec<&str> = path.iter().map(|n| n.statement.as_str()).collect();
+        assert_eq!(names, vec!["root", "a", "a1"]);
+    }
+
+    #[test]
+    fn parent_must_precede_child() {
+        let stmts = vec![rec("root", None), rec("a", Some(1))];
+        assert!(build_dialogue_tree(&stmts).is_err());
+    }
 }

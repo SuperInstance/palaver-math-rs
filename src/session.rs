@@ -203,9 +203,9 @@ impl PalaverSession {
     /// Run the iterative convergence loop and return the result. `position` is
     /// the influence-weighted centre the rounds pull toward.
     ///
-    /// Stops after `max_rounds`, when the history of this call would pass five
-    /// million coordinates, or when nothing moves any more; `converged` says
-    /// whether the threshold was reached.
+    /// Stops after `max_rounds` or when nothing moves any more; `converged` says
+    /// whether the threshold was reached. Only the first rounds of a call are
+    /// added to the history, up to five million coordinates.
     pub fn compute_consensus(&mut self) -> ConsensusResult {
         let mut result = ConsensusResult {
             position: Vec::new(),
@@ -218,15 +218,17 @@ impl PalaverSession {
         };
         let dim = first.position.len();
         let per_round = dim.saturating_mul(self.participants.len()).max(1);
-        let limit = self.max_rounds.min(MAX_HISTORY_VALUES / per_round);
+        let recorded = MAX_HISTORY_VALUES / per_round;
         let total: f64 = self.participants.iter().map(|p| p.influence).sum();
 
-        while result.rounds < limit {
+        while result.rounds < self.max_rounds {
             result.rounds += 1;
             self.round = result.rounds;
             let positions = self.positions();
             let dist = avg_distance(&positions);
-            self.history.push(positions);
+            if result.rounds <= recorded {
+                self.history.push(positions);
+            }
             if dist <= self.threshold || total <= 0.0 {
                 break;
             }

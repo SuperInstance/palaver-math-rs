@@ -187,6 +187,14 @@ differs: results are influence-weighted, bad input is an error and some
 signatures changed. The Python source lives at
 <https://github.com/SuperInstance/palaver-math-pypi>.
 
+## Proving ground
+
+The math is exercised at scale on a Jetson AGX Thor (100k-participant
+consensus, coalition-detection scaling, 262k-node dialogue trees) in
+[`examples/thor_proving_ground.rs`](examples/thor_proving_ground.rs);
+measured results and reproduction steps live in
+[`docs/THOR-PROVING-GROUND.md`](docs/THOR-PROVING-GROUND.md).
+
 ## License
 
 MIT.

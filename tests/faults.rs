@@ -79,3 +79,16 @@ fn mismatched_and_impossible_input_is_an_error() {
         2
     );
 }
+
+#[test]
+fn a_large_session_still_converges_when_its_history_is_full() {
+    // A million coordinates a round: only five rounds of history are kept.
+    let mut session = palaver_math::PalaverSession::with_params(0.01, 200);
+    let mut position = vec![0.0; 500_000];
+    session.add_participant(&position, None, 1.0).unwrap();
+    position[0] = 8.0;
+    session.add_participant(&position, None, 1.0).unwrap();
+    let result = session.compute_consensus();
+    assert!(result.converged, "stopped after {} rounds", result.rounds);
+    assert!(session.history().len() <= 5);
+}
