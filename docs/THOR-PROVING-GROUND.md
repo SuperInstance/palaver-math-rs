@@ -134,3 +134,21 @@ any mismatch is a bug report, not noise.
 | exp4 binary tree build+path | 38 ms | 34 ms |
 
 Measured 2026-12-26 on the ProArt (x86-64, RTX 4050 host, CPU side) under fleet load; deterministic counts/checksums matched the Thor run exactly, only rates moved.
+
+## GPU arm (Thor, 2026-12-26 evening)
+
+Mass-conserving gossip consensus at population scale, PyTorch float64 on
+the Jetson AGX Thor GPU (98% util during the run), harness
+`thor_math_queue.py` in freecps-rs `gpu/` (`exp_palaver`), receipts in
+`~/thor-gpu-math/results.jsonl` on the Thor. Ring averaging
+`x_i <- (x_{i-1}+2x_i+x_{i+1})/4`, initial positions N(0,1).
+
+| participants | steps | wall | participant-steps/s | mass drift (rel) | final std |
+|---:|---:|---:|---:|---:|---:|
+| 1,000,000 | 2,000 | 0.55 s | 3.66e9 | 3.5e-15 | 0.0945 |
+| 4,000,000 | 1,000 | 1.85 s | 2.17e9 | 2.3e-16 | 0.1123 |
+
+Mass/mean conservation holds to float64 roundoff at 4M participants.
+Honest note: ring gossip contracts slowly (std 1 -> 0.09 in 2000 steps);
+this proves the invariant and throughput at scale, not fast consensus —
+the crate's influence-weighted update above contracts far faster per round.
