@@ -1,21 +1,4 @@
-//! Palaver Math — Consensus mathematics from West African dialogue traditions.
-//!
-//! `palaver-math` models group decision-making as iterative consensus
-//! convergence, inspired by the West African *palaver* (community dialogue
-//! under a baobab tree).  It exposes:
-//!
-//! - [`compute_center`], [`consensus_distance`], [`influence_weighted_center`]
-//!   — pure-math consensus primitives.
-//! - [`PalaverSession`] — an iterative session that converges toward consensus.
-//! - [`find_coalitions`], [`coalition_strength`], [`merge_adjacent`] —
-//!   coalition detection / merging.
-//! - [`convergence_rate`], [`predict_consensus`], [`is_converging`] —
-//!   convergence analysis over session history.
-//! - [`DialogueNode`], [`build_dialogue_tree`], [`find_consensus_path`] —
-//!   dialogue tree modelling with BFS short-path search.
-//!
-//! This is a 1:1 Rust port of the `palaver-math` package on PyPI,
-//! semantically equivalent and free of unsafe code.
+#![doc = include_str!("../README.md")]
 
 pub mod coalition;
 pub mod consensus;
@@ -101,7 +84,7 @@ mod tests {
             vec![5.0, 5.0],
             vec![5.1, 5.1],
         ];
-        let cs = find_coalitions(&pts, 0.5);
+        let cs = find_coalitions(&pts, 0.5).unwrap();
         // Two coalitions: {0,1} and {2,3}.  Greedy seed order produces that.
         assert_eq!(cs.len(), 2);
         assert!(cs.iter().any(|c| c == &vec![0_usize, 1]));
@@ -110,14 +93,14 @@ mod tests {
 
     #[test]
     fn coalition_strength_one_for_identical() {
-        let s = coalition_strength(&[&[1.0_f64, 1.0][..], &[1.0, 1.0][..]]);
+        let s = coalition_strength(&[&[1.0_f64, 1.0][..], &[1.0, 1.0][..]]).unwrap();
         assert!((s - 1.0).abs() < 1e-12);
     }
 
     #[test]
     fn coalition_strength_decays_with_distance() {
-        let s_close = coalition_strength(&[&[0.0_f64, 0.0][..], &[0.01, 0.0][..]]);
-        let s_far = coalition_strength(&[&[0.0_f64, 0.0][..], &[10.0, 0.0][..]]);
+        let s_close = coalition_strength(&[&[0.0_f64, 0.0][..], &[0.01, 0.0][..]]).unwrap();
+        let s_far = coalition_strength(&[&[0.0_f64, 0.0][..], &[10.0, 0.0][..]]).unwrap();
         assert!(s_close > s_far);
     }
 
@@ -209,7 +192,7 @@ mod tests {
             vec![vec![0.9_f64, 0.9], vec![1.1, 1.1]],
         ];
         let r = convergence_rate(&h);
-        assert!(r < 0.0);
+        assert!(r.unwrap() < 0.0);
     }
 
     #[test]
@@ -218,7 +201,7 @@ mod tests {
             vec![vec![0.0_f64, 0.0], vec![10.0, 10.0]],
             vec![vec![4.0_f64, 4.0], vec![6.0, 6.0]],
         ];
-        assert!(is_converging(&h));
+        assert_eq!(is_converging(&h), Some(true));
     }
 
     #[test]
@@ -227,7 +210,7 @@ mod tests {
             vec![vec![4.0_f64, 4.0], vec![6.0, 6.0]],
             vec![vec![0.0_f64, 0.0], vec![10.0, 10.0]],
         ];
-        assert!(!is_converging(&h));
+        assert_eq!(is_converging(&h), Some(false));
     }
 
     #[test]
@@ -255,7 +238,7 @@ mod tests {
         s.add_participant(&[10.0_f64, 10.0], None, 1.0).unwrap();
         s.add_participant(&[10.0_f64, 10.0], None, 1.0).unwrap();
         let original = s.participants_snapshot()[0].position.clone();
-        let proposal = s.add_proposal(&[0.0_f64, 0.0], None);
+        let proposal = s.add_proposal(&[0.0_f64, 0.0], None).unwrap();
         s.vote(0, proposal).unwrap();
         let moved = s.participants_snapshot()[0].position.clone();
         // Position should shift toward the proposal.
@@ -267,7 +250,7 @@ mod tests {
     fn palaver_session_vote_rejects_bad_indices() {
         let mut s = PalaverSession::new();
         s.add_participant(&[1.0_f64], None, 1.0).unwrap();
-        s.add_proposal(&[0.0_f64], None);
+        s.add_proposal(&[0.0_f64], None).unwrap();
         let err = s.vote(5, 0);
         assert!(err.is_err());
         let err = s.vote(0, 99);

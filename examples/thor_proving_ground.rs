@@ -9,6 +9,7 @@
 
 use std::time::Instant;
 
+use palaver_math::dialogue::MAX_DEPTH;
 use palaver_math::{
     build_dialogue_tree, coalition_strength, compute_center, consensus_distance, convergence_rate,
     find_coalitions, find_consensus_path_nodes, influence_weighted_center, is_converging,
@@ -108,12 +109,12 @@ fn exp_consensus_scaling() {
 
         assert!(final_dist <= 0.01 + 1e-9, "did not reach threshold");
         assert!(monotone, "distance history not monotone");
-        assert!(is_converging(session.history()));
+        assert_eq!(is_converging(session.history()), Some(true));
         println!(
             "RESULT exp1 n={n} setup_ms={setup_ms:.2} run_ms={run_ms:.2} rounds={} \
              initial_dist={initial_dist:.4} final_dist={final_dist:.6} confidence={:.4} \
              center_drift={drift:.6} predict_err={pred_err:.2e} monotone={monotone} \
-             conv_rate={:.5}",
+             conv_rate={:.5?}",
             result.rounds,
             result.confidence,
             convergence_rate(session.history()),
@@ -121,8 +122,8 @@ fn exp_consensus_scaling() {
     }
 }
 
-/// Experiment 2 — coalition detection scaling. `find_coalitions` builds an
-/// n x n distance matrix, so this measures the quadratic wall honestly:
+/// Experiment 2 — coalition detection scaling. `find_coalitions` compares
+/// participants in pairs, so this measures the quadratic wall honestly:
 /// 8 well-separated clusters in 4D, threshold 0.5. Checks the result is a
 /// partition (disjoint, covers everyone) and recovers the planted clusters.
 fn exp_coalition_scaling() {
@@ -143,7 +144,7 @@ fn exp_coalition_scaling() {
             })
             .collect();
         let t = Instant::now();
-        let coalitions = find_coalitions(&pts, 0.5);
+        let coalitions = find_coalitions(&pts, 0.5).unwrap();
         let run_ms = ms(t);
 
         let total: usize = coalitions.iter().map(|c| c.len()).sum();
@@ -192,7 +193,7 @@ fn exp_coalition_scaling() {
         .collect();
     for &thr in &[0.05f64, 0.1, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0] {
         let t = Instant::now();
-        let coalitions = find_coalitions(&pts, thr);
+        let coalitions = find_coalitions(&pts, thr).unwrap();
         let largest = coalitions.iter().map(|c| c.len()).max().unwrap_or(0);
         println!(
             "RESULT exp2_sweep n={n} threshold={thr} run_ms={:.2} coalitions={} largest={largest}",
@@ -234,7 +235,7 @@ fn exp_primitives() {
         ms(t)
     );
     let t = Instant::now();
-    let strength = coalition_strength(&pts);
+    let strength = coalition_strength(&pts).unwrap();
     println!(
         "RESULT exp3 coalition_strength ms={:.2} strength={strength:.4}",
         ms(t)
@@ -303,7 +304,7 @@ fn exp_dialogue() {
     drop(path);
 
     // Deep chain: every statement responds to the previous one.
-    let n = 2_000usize;
+    let n = MAX_DEPTH + 1;
     let stmts: Vec<StatementRecord> = (0..n)
         .map(|i| StatementRecord {
             statement: format!("s{i}"),

@@ -1,5 +1,9 @@
 # Thor proving ground — palaver-math
 
+The figures below were measured with 0.1.1. In 0.2.0 `find_coalitions` no longer
+builds a distance matrix, dialogue chains deeper than 1000 are refused (the
+chain experiment now uses 1001 statements), and nothing here was measured again.
+
 Measured 2026-12-26 on the fleet's Jetson AGX Thor, exercising the
 crate's public API at scale through
 [`examples/thor_proving_ground.rs`](../examples/thor_proving_ground.rs).

@@ -1,6 +1,6 @@
 [package]
 name = "palaver-math"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
 description = "Pure-math library for palaver consensus, dialogue trees, and coalition detection — ported from the PyPI palaver-math package"
