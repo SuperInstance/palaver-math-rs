@@ -198,3 +198,18 @@ measured results and reproduction steps live in
 ## License
 
 MIT.
+
+## Limitations
+
+Positions are dense `f64` vectors in a shared coordinate space; the crate
+does not learn that space, weight dimensions, or handle missing data.
+Consensus/coalition results are geometric summaries of the inputs, not
+evidence that real participants agree. Invalid input (empty, ragged, or
+non-finite positions) is rejected with an error rather than repaired.
+
+## Related crates
+
+[qprobe](https://crates.io/crates/qprobe) (calibration receipts for the
+judges whose answers feed a session) ·
+[training-throttle](https://crates.io/crates/training-throttle)
+(backpressure when consensus rounds run hot).

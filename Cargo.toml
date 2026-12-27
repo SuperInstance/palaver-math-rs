@@ -7,6 +7,7 @@ description = "Pure-math library for palaver consensus, dialogue trees, and coal
 categories = ["science", "algorithms"]
 keywords = ["palaver", "consensus", "math", "dialogue", "coalition"]
 repository = "https://github.com/SuperInstance/palaver-math-rs"
+documentation = "https://docs.rs/palaver-math"
 readme = "README.md"
 
 [dependencies]
