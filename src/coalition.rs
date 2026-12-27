@@ -148,5 +148,8 @@ pub fn merge_adjacent(coalitions: &[Vec<i64>], threshold: f64) -> Vec<Vec<i64>> 
         merged = new_merged;
     }
 
-    merged.into_iter().map(|s| s.into_iter().collect()).collect()
+    merged
+        .into_iter()
+        .map(|s| s.into_iter().collect())
+        .collect()
 }

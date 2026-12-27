@@ -17,10 +17,7 @@ where
             "At least one participant is required".into(),
         ));
     }
-    let pts: Vec<Vec<f64>> = participants
-        .iter()
-        .map(|p| p.as_ref().to_vec())
-        .collect();
+    let pts: Vec<Vec<f64>> = participants.iter().map(|p| p.as_ref().to_vec()).collect();
     let dim = pts[0].len();
     if dim == 0 {
         return Err(PalaverError::Validation(
@@ -163,5 +160,3 @@ impl std::fmt::Display for PalaverError {
 }
 
 impl std::error::Error for PalaverError {}
-
-

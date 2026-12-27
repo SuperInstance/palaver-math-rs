@@ -24,9 +24,7 @@ pub mod dialogue;
 pub mod session;
 
 pub use coalition::{coalition_strength, find_coalitions, merge_adjacent};
-pub use consensus::{
-    compute_center, consensus_distance, influence_weighted_center, PalaverError,
-};
+pub use consensus::{compute_center, consensus_distance, influence_weighted_center, PalaverError};
 pub use convergence::{convergence_rate, is_converging, predict_consensus};
 pub use dialogue::{
     build_dialogue_tree, find_consensus_path, find_consensus_path_nodes, DialogueNode,
@@ -56,7 +54,8 @@ mod tests {
 
     #[test]
     fn consensus_distance_zero_for_identical_participants() {
-        let d = consensus_distance(&[&[1.0_f64, 1.0][..], &[1.0, 1.0][..], &[1.0, 1.0][..]]).unwrap();
+        let d =
+            consensus_distance(&[&[1.0_f64, 1.0][..], &[1.0, 1.0][..], &[1.0, 1.0][..]]).unwrap();
         assert_eq!(d, 0.0);
     }
 
@@ -70,11 +69,9 @@ mod tests {
     #[test]
     fn influence_weighted_center_with_uniform_weights_matches_compute_center() {
         let a = compute_center(&[&[0.0_f64, 0.0][..], &[2.0, 2.0][..]]).unwrap();
-        let b = influence_weighted_center(
-            &[&[0.0_f64, 0.0][..], &[2.0, 2.0][..]],
-            Some(&[1.0, 1.0]),
-        )
-        .unwrap();
+        let b =
+            influence_weighted_center(&[&[0.0_f64, 0.0][..], &[2.0, 2.0][..]], Some(&[1.0, 1.0]))
+                .unwrap();
         assert!(approx_eq(&a, &b, 1e-12));
     }
 
@@ -83,20 +80,16 @@ mod tests {
         // Weighted average should pull toward the higher-weight participant.
         // weights = [3, 1]; positions [0, 0] and [3, 3] => center = (3 + 9)/4 = (12,12)/4 = (3,3)
         // Actually: 3*0 + 1*3 = 3; total weight 4 → 0.75
-        let c = influence_weighted_center(
-            &[&[0.0_f64, 0.0][..], &[3.0, 3.0][..]],
-            Some(&[3.0, 1.0]),
-        )
-        .unwrap();
+        let c =
+            influence_weighted_center(&[&[0.0_f64, 0.0][..], &[3.0, 3.0][..]], Some(&[3.0, 1.0]))
+                .unwrap();
         assert!(approx_eq(&c, &[0.75, 0.75], 1e-12));
     }
 
     #[test]
     fn influence_weighted_center_rejects_zero_total_weight() {
-        let err = influence_weighted_center(
-            &[&[0.0_f64, 0.0][..], &[1.0, 1.0][..]],
-            Some(&[0.0, 0.0]),
-        );
+        let err =
+            influence_weighted_center(&[&[0.0_f64, 0.0][..], &[1.0, 1.0][..]], Some(&[0.0, 0.0]));
         assert!(err.is_err());
     }
 

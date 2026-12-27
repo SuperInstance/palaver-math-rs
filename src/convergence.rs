@@ -32,10 +32,7 @@ pub fn convergence_rate(history: &[Vec<Vec<f64>>]) -> f64 {
 /// Returns the predicted consensus position by running the session's
 /// convergence loop (up to `max_rounds`) on a snapshot of the participant
 /// data.
-pub fn predict_consensus(
-    session: &crate::PalaverSession,
-    max_rounds: usize,
-) -> Vec<f64> {
+pub fn predict_consensus(session: &crate::PalaverSession, max_rounds: usize) -> Vec<f64> {
     // Work on a snapshot to avoid mutating the real session.
     let mut participants = session.participants_snapshot();
     if participants.is_empty() {
@@ -45,8 +42,7 @@ pub fn predict_consensus(
 
     for _ in 0..max_rounds {
         // Weighted center.
-        let positions: Vec<Vec<f64>> =
-            participants.iter().map(|p| p.position.clone()).collect();
+        let positions: Vec<Vec<f64>> = participants.iter().map(|p| p.position.clone()).collect();
         let dim = positions[0].len();
         let total_inf: f64 = participants.iter().map(|p| p.influence).sum();
         if total_inf <= 0.0 {
@@ -92,8 +88,7 @@ pub fn predict_consensus(
         }
     }
 
-    let final_positions: Vec<Vec<f64>> =
-        participants.iter().map(|p| p.position.clone()).collect();
+    let final_positions: Vec<Vec<f64>> = participants.iter().map(|p| p.position.clone()).collect();
     compute_center(&final_positions).unwrap_or_default()
 }
 

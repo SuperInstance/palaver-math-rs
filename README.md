@@ -5,7 +5,7 @@
 > [PyPI `palaver-math`](https://pypi.org/project/palaver-math/) package.
 
 ![Crates.io](https://img.shields.io/crates/v/palaver-math.svg)
-![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)
+![License](https://img.shields.io/badge/license-MIT-blue.svg)
 
 ## What This Does
 
@@ -186,6 +186,14 @@ variants added for fallible operations. The Python source lives at
 <https://github.com/SuperInstance/palaver-math-pypi>; this Rust port lives at
 <https://github.com/SuperInstance/palaver-math-rs>.
 
+## Proving ground
+
+The math is exercised at scale on a Jetson AGX Thor (100k-participant
+consensus, coalition-detection scaling, 262k-node dialogue trees) in
+[`examples/thor_proving_ground.rs`](examples/thor_proving_ground.rs);
+measured results and reproduction steps live in
+[`docs/THOR-PROVING-GROUND.md`](docs/THOR-PROVING-GROUND.md).
+
 ## License
 
-Dual-licensed under MIT or Apache-2.0, at your option.
+MIT — see [LICENSE](LICENSE).

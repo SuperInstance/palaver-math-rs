@@ -103,7 +103,9 @@ impl PalaverSession {
             ));
         }
         let idx = self.participants.len();
-        let name = name.map(|s| s.to_string()).unwrap_or_else(|| format!("participant_{}", idx));
+        let name = name
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| format!("participant_{}", idx));
         self.participants.push(Participant {
             name,
             position: position.to_vec(),
@@ -128,7 +130,11 @@ impl PalaverSession {
     ///
     /// On acceptance the participant's position shifts toward the proposal
     /// by a factor proportional to their openness (`1 / (1 + influence)`).
-    pub fn vote(&mut self, participant_idx: usize, proposal_idx: usize) -> Result<(), PalaverError> {
+    pub fn vote(
+        &mut self,
+        participant_idx: usize,
+        proposal_idx: usize,
+    ) -> Result<(), PalaverError> {
         if participant_idx >= self.participants.len() {
             return Err(PalaverError::Index(format!(
                 "Participant {} out of range",
@@ -170,8 +176,11 @@ impl PalaverSession {
 
         for round_idx in 0..self.max_rounds {
             self.round = round_idx + 1;
-            let positions: Vec<Vec<f64>> =
-                self.participants.iter().map(|p| p.position.clone()).collect();
+            let positions: Vec<Vec<f64>> = self
+                .participants
+                .iter()
+                .map(|p| p.position.clone())
+                .collect();
             self.history.push(positions.clone());
 
             let dist = self.avg_distance(&positions);
@@ -203,8 +212,11 @@ impl PalaverSession {
             }
         }
 
-        let final_positions: Vec<Vec<f64>> =
-            self.participants.iter().map(|p| p.position.clone()).collect();
+        let final_positions: Vec<Vec<f64>> = self
+            .participants
+            .iter()
+            .map(|p| p.position.clone())
+            .collect();
         let final_center = weighted_center(&final_positions);
         let final_dist = avg_distance_st(&final_positions);
         let confidence = (1.0 - final_dist).clamp(0.0, 1.0);
