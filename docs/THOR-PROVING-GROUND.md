@@ -128,7 +128,9 @@ any mismatch is a bug report, not noise.
 
 | measurement | Thor (aarch64) | ProArt (x86-64) |
 |---|---:|---:|
-| exp1 n=100,000 run | 105 ms | _pending_ |
-| exp2 n=8,000 | 356 ms | _pending_ |
-| exp3 consensus_distance 1M×16 | 148 ms | _pending_ |
-| exp4 binary tree build+path | 38 ms | _pending_ |
+| exp1 n=100,000 run | 105 ms | 154 ms |
+| exp2 n=8,000 | 356 ms | 664 ms |
+| exp3 consensus_distance 1M×16 | 148 ms | 132 ms |
+| exp4 binary tree build+path | 38 ms | 34 ms |
+
+Measured 2026-12-26 on the ProArt (x86-64, RTX 4050 host, CPU side) under fleet load; deterministic counts/checksums matched the Thor run exactly, only rates moved.
